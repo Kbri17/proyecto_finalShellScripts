@@ -1,0 +1,6 @@
+GUIA_EJECUCION.md
+reportes/
+archivo/
+reporte_*.txt
+alertas.log
+cron.log
