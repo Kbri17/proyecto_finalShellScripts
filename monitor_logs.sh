@@ -3,11 +3,12 @@
 # monitor_logs.sh - Deteccion de eventos criticos en logs
 #
 # Uso:
-#   ./monitor_logs.sh [-f archivo] [-u umbral] [-h]
+#   ./monitor_logs.sh [-f archivo] [-u umbral] [-n cantidad] [-h]
 #
 # Opciones:
 #   -f archivo  log a analizar (por defecto logs_prueba/auth_ejemplo.log)
 #   -u umbral   eventos criticos a partir de los cuales se alerta (def. 5)
+#   -n cantidad cuantas IP mostrar en el ranking (def. 3)
 #   -h          muestra esta ayuda
 #
 # Eventos criticos: "Failed password", "ERROR" y "CRITICAL".
@@ -18,16 +19,18 @@
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ARCHIVO="$DIR/logs_prueba/auth_ejemplo.log"
 UMBRAL=5
+TOP=3
 REPORTE="$DIR/reporte_logs.txt"
 ALERTAS="$DIR/alertas.log"
 
-uso() { sed -n '3,15p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+uso() { sed -n '3,16p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 error() { echo "ERROR: $1" >&2; exit 1; }
 
-while getopts ":f:u:h" opt; do
+while getopts ":f:u:n:h" opt; do
     case "$opt" in
         f) ARCHIVO="$OPTARG" ;;
         u) UMBRAL="$OPTARG" ;;
+        n) TOP="$OPTARG" ;;
         h) uso; exit 0 ;;
         :) error "la opcion -$OPTARG requiere un valor" ;;
         *) uso >&2; error "opcion desconocida -$OPTARG" ;;
@@ -38,6 +41,7 @@ done
 [ -f "$ARCHIVO" ] || error "'$ARCHIVO' no es un archivo regular"
 [ -r "$ARCHIVO" ] || error "sin permiso de lectura sobre '$ARCHIVO'"
 [[ "$UMBRAL" =~ ^[0-9]+$ ]] && [ "$UMBRAL" -ge 1 ] || error "el umbral debe ser un entero mayor o igual a 1"
+[[ "$TOP" =~ ^[0-9]+$ ]] && [ "$TOP" -ge 1 ] || error "la cantidad de IP (-n) debe ser un entero mayor o igual a 1"
 
 # Una sola pasada con awk: cuenta eventos y registra las IP de los fallos
 RESUMEN=$(awk '
@@ -68,7 +72,7 @@ CRITICOS=$((FALLOS + ERRORES))
     echo "Errores/Critic.: $ERRORES"
     echo "------------------------------------------"
     echo "IP con mas fallos de acceso:"
-    grep '^IP ' <<< "$RESUMEN" | sort -k3 -nr | head -3 | awk '{printf " %d. %-15s %s fallo(s)\n", NR, $2, $3}'
+    grep '^IP ' <<< "$RESUMEN" | sort -k3 -nr | head -n "$TOP" | awk '{printf " %d. %-15s %s fallo(s)\n", NR, $2, $3}'
     echo "------------------------------------------"
     echo "Eventos criticos: $CRITICOS (umbral $UMBRAL)"
     if [ "$CRITICOS" -ge "$UMBRAL" ]; then
